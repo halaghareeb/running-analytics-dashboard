@@ -57,19 +57,24 @@
   {{ kpi_row(kpis) }}
   <div class="chart-board weekly-board">
     <section class="card">
-      <h2>Distance per day</h2>
-      <p class="muted small">Click a bar to see that run's per-km pace.</p>
+      <h2>Distance per run</h2>
       {{ chart_days }}
     </section>
+    <section class="card">
+      <h2>Time per run</h2>
+      {{ chart_time }}
+    </section>
+    {% if chart_run_pace %}
+    <section class="card">
+      <h2>Average pace by run</h2>
+      <p class="muted small">One point per run this week. Higher = faster.</p>
+      {{ chart_run_pace }}
+    </section>
+    {% endif %}
     <section class="card">
       <h2>Average pace by week</h2>
       <p class="muted small">Selected week highlighted. Gaps are weeks with no runs.</p>
       {{ chart_trend_pace }}
-    </section>
-    <section class="card">
-      <h2>Runs per week</h2>
-      <p class="muted small">Target is 3–4. Click a bar to open that week.</p>
-      {{ chart_trend_runs }}
     </section>
     {% if chart_splits %}
     <section class="card">

@@ -8,6 +8,8 @@ Pages
 """
 from __future__ import annotations
 
+import os
+
 import pandas as pd
 from flask import Flask, redirect, render_template, request, url_for
 from markupsafe import Markup
@@ -16,6 +18,16 @@ import analytics as an
 import charts
 
 app = Flask(__name__)
+
+
+@app.url_defaults
+def _cache_bust(endpoint, values):
+    """Add the file's modified time to static URLs so edits show up without a hard refresh."""
+    if endpoint == "static" and "filename" in values:
+        try:
+            values["v"] = int(os.path.getmtime(os.path.join(app.static_folder, values["filename"])))
+        except OSError:
+            pass
 
 LEVEL_COLORS = [f"var(--series-{i})" for i in range(1, 6)]
 LEVEL_SHORT = ["2w/1r", "1w/2r", "1w/3r", "1w/5r", "Run"]
@@ -27,8 +39,8 @@ def get_data():
     return df, an.weekly_table(df), an.monthly_table(df)
 
 
-def kpi(label, value, d: an.Delta | None = None, sub: str | None = None):
-    return {"label": label, "value": value, "delta": d, "sub": sub}
+def kpi(label, value, d: an.Delta | None = None, sub: str | None = None, sub_good: bool = False):
+    return {"label": label, "value": value, "delta": d, "sub": sub, "sub_good": sub_good}
 
 
 @app.template_filter("pace")
@@ -89,35 +101,50 @@ def weekly():
     lbl = "last week"
     p = prev or {}
     kpis = [
-        kpi("Runs", f"{cur['runs']}", an.delta(cur["runs"], p.get("runs"), label=lbl), "target 3–4"),
-        kpi("Distance", f"{cur['km']:.1f} km", an.delta(cur["km"], p.get("km"), unit=" km", label=lbl)),
+        kpi("Runs", f"{cur['runs']}", None, "Target 3–4", sub_good=cur["runs"] >= 3),
+        kpi("Distance", f"{cur['km']:.1f} km", None),
         kpi("Time", an.fmt_duration(cur["minutes"]), None),
-        kpi("Avg pace", f"{an.fmt_pace(cur['pace'])} /km",
-            an.delta(cur["pace"], p.get("pace"), lower_is_better=True, fmt=an.fmt_pace, label=lbl)),
-        kpi("Avg heart rate", f"{cur['avg_hr']:.0f} bpm" if cur["runs"] else "–", None,
-            f"max {cur['max_hr']:.0f}" if cur["runs"] else None),
-        kpi("Calories", f"{cur['calories']:,.0f}", an.delta(cur["calories"], p.get("calories"), label=lbl)),
-        kpi("Elevation", f"{cur['elevation']:,.0f} m", None),
+        kpi("Elevation gained", f"{cur['elevation']:,.0f} m", None),
+        kpi("Avg pace", f"{an.fmt_pace(cur['pace'])} /km", None),
         kpi("Pace variation", f"±{cur['variation']:.0f} s" if cur["runs"] else "–",
-            an.delta(cur["variation"], p.get("variation"), unit=" s", lower_is_better=True, label=lbl),
-            "lower = more even"),
+            an.delta(cur["variation"], p.get("variation"), unit=" s", lower_is_better=True, label=lbl)),
+        kpi("Avg heart rate", f"{cur['avg_hr']:.0f} bpm" if cur["runs"] else "–", None),
+        kpi("Calories", f"{cur['calories']:,.0f}", None),
     ]
 
     # ---- Charts -----------------------------------------------------------
     days = [sel_ws + pd.Timedelta(days=i) for i in range(7)]
     by_day = {r["day_key"]: r for _, r in week_runs.iterrows()}
-    km_by_day, tips, links = [], [], []
+    km_by_day, min_by_day, tips, time_tips = [], [], [], []
     for d in days:
         r = by_day.get(d.strftime("%Y-%m-%d"))
         km_by_day.append(r["Distance (km)"] if r is not None else 0)
-        tips.append(
-            f"{d:%a %d %b}: {r['Distance (km)']:.1f} km · {an.fmt_pace(r['pace'])} /km · {r['Interval Type']} — click for km splits"
+        min_by_day.append(r["Duration (min)"] if r is not None else 0)
+        time_tips.append(
+            f"{d:%a %d %b}: {an.fmt_duration(r['Duration (min)'])} · {r['Distance (km)']:.1f} km"
             if r is not None else f"{d:%a %d %b}: rest day"
         )
-        links.append(url_for("weekly", week=week_key, day=d.strftime("%Y-%m-%d")) if r is not None else None)
+        tips.append(
+            f"{d:%a %d %b}: {r['Distance (km)']:.1f} km · {an.fmt_pace(r['pace'])} /km · {r['Interval Type']}"
+            if r is not None else f"{d:%a %d %b}: rest day"
+        )
     chart_days = charts.bar_chart(
-        [f"{d:%a}" for d in days], km_by_day, label="Distance per day this week",
-        fmt=lambda v: f"{v:g}", tips=tips, links=links, value_labels=True, height=145, width=520)
+        [f"{d:%a}" for d in days], km_by_day, label="Distance per run this week",
+        fmt=lambda v: f"{v:g}", tips=tips, value_labels=True, height=145, width=520)
+    chart_time = charts.bar_chart(
+        [f"{d:%a}" for d in days], min_by_day, label="Time per run this week",
+        fmt=lambda v: an.fmt_duration(v), tips=time_tips, value_labels=True, height=145, width=520)
+
+    # average pace of each run this week (one point per run)
+    chart_run_pace = None
+    run_rows = [r for r in (by_day.get(d.strftime("%Y-%m-%d")) for d in days) if r is not None and not pd.isna(r["pace"])]
+    if run_rows:
+        chart_run_pace = charts.line_chart(
+            [f"{r['Date']:%a}" for r in run_rows],
+            [{"name": "Avg pace", "values": [r["pace"] for r in run_rows], "color": "var(--series-1)",
+              "tips": [f"{r['Date']:%a %d %b}: {an.fmt_pace(r['pace'])} /km · {r['Distance (km)']:.1f} km" for r in run_rows]}],
+            label="Average pace by run this week", pace_axis=True, fmt=an.fmt_pace, value_labels=True,
+            y_note="min/km · faster ↑", height=145, width=520)
 
     # all runs this week overlaid: per-km pace lines
     split_series = []
@@ -138,18 +165,16 @@ def weekly():
     # trend across all weeks
     wl = [f"{w:%d %b}" for w in weeks["week_start"]]
     wlinks = [url_for("weekly", week=w.strftime("%Y-%m-%d")) for w in weeks["week_start"]]
+    # pace trend: only the last 8 weeks, ending at the selected week
+    lo = max(0, idx - 7)
+    pw = weeks.iloc[lo:idx + 1]
     chart_trend_pace = charts.line_chart(
-        wl, [{"name": "Avg pace", "values": [None if pd.isna(v) else v for v in weeks["pace"]],
+        wl[lo:idx + 1], [{"name": "Avg pace", "values": [None if pd.isna(v) else v for v in pw["pace"]],
               "color": "var(--series-1)",
               "tips": [f"Week of {w:%d %b}: {an.fmt_pace(v)} /km" if not pd.isna(v) else None
-                       for w, v in zip(weeks["week_start"], weeks["pace"])]}],
-        label="Average pace by week", pace_axis=True, fmt=an.fmt_pace, highlight=idx,
-        label_every=3, y_note="min/km · faster ↑", height=145, width=520, links=wlinks)
-    chart_trend_runs = charts.bar_chart(
-        wl, list(weeks["runs"]), label="Runs per week", highlight=idx, label_every=3, height=145, width=520,
-        tips=[f"Week of {w:%d %b}: {r} runs · {k:.1f} km" for w, r, k in
-              zip(weeks["week_start"], weeks["runs"], weeks["km"])],
-        links=wlinks)
+                       for w, v in zip(pw["week_start"], pw["pace"])]}],
+        label="Average pace by week", pace_axis=True, fmt=an.fmt_pace, highlight=idx - lo,
+        y_note="min/km · faster ↑", height=145, width=520, links=wlinks[lo:idx + 1])
 
     table = [{
         "date": r["Date"], "day_key": r["day_key"], "type": r["Interval Type"], "level": int(r["level"]),
@@ -161,9 +186,10 @@ def weekly():
     return render_template(
         "weekly.html", **ctx, kpis=kpis,
         insights=an.week_insights(cur, prev, week_runs) if cur["runs"] else ["No runs logged this week."],
-        chart_days=Markup(chart_days),
+        chart_days=Markup(chart_days), chart_time=Markup(chart_time),
+        chart_run_pace=Markup(chart_run_pace) if chart_run_pace else None,
         chart_splits=Markup(chart_splits) if chart_splits else None, legend_splits=legend_splits,
-        chart_trend_pace=Markup(chart_trend_pace), chart_trend_runs=Markup(chart_trend_runs),
+        chart_trend_pace=Markup(chart_trend_pace),
         table=table, level_colors=LEVEL_COLORS,
     )
 
@@ -299,4 +325,15 @@ def monthly():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    try:
+        # Auto-refresh the browser when templates, CSS or Python files change.
+        from livereload import Server
+    except ImportError:
+        app.run(debug=True)
+    else:
+        app.debug = True
+        server = Server(app.wsgi_app)
+        server.watch("templates/*.html")
+        server.watch("static/*.css")
+        server.watch("*.py")
+        server.serve(port=5000, open_url_delay=1)

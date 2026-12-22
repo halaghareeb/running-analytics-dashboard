@@ -6,16 +6,23 @@
     <div class="kpi-value">{{ k.value }}</div>
     {% if k.delta %}<div class="kpi-delta {{ k.delta.tone }}">
       {% if k.delta.tone == 'good' %}▲{% elif k.delta.tone == 'bad' %}▼{% else %}●{% endif %} {{ k.delta.text }}</div>{% endif %}
-    {% if k.sub %}<div class="kpi-sub">{{ k.sub }}</div>{% endif %}
+    {% if k.sub %}<div class="kpi-sub{% if k.sub_good %} good{% endif %}">{{ k.sub }}</div>{% endif %}
   </div>
   {% endfor %}
 </section>
 {% endmacro %}
 
 {% macro insights(items, title='Insights', class_name='') %}
-<section class="card insights {{ class_name }}">
+<section class="card insights {{ class_name }}" data-slider>
   <h2>{{ title }}</h2>
-  <ul>{% for t in items %}<li>{{ t }}</li>{% endfor %}</ul>
+  <div class="slider-row">
+    {% if items|length > 1 %}<button type="button" class="arrow prev" aria-label="Previous insight">‹</button>{% endif %}
+    <div class="slides"><div class="track">{% for t in items %}<p class="slide">{{ t }}</p>{% endfor %}</div></div>
+    {% if items|length > 1 %}<button type="button" class="arrow next" aria-label="Next insight">›</button>{% endif %}
+  </div>
+  {% if items|length > 1 %}
+  <div class="dots">{% for t in items %}<button type="button" class="dot-btn" aria-label="Insight {{ loop.index }} of {{ items|length }}"></button>{% endfor %}</div>
+  {% endif %}
 </section>
 {% endmacro %}
 
