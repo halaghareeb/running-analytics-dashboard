@@ -178,3 +178,6 @@ select { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid
 @media (max-width: 900px) {
   .chart-board { grid-template-columns: 1fr; }
 }
+
+/* extra space between a chart title and its subtitle line */
+.card .title-gap, .chart-board .card .title-gap { margin-top: 12px; margin-bottom: 12px; line-height: 1.6; }

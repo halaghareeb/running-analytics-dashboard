@@ -149,6 +149,8 @@ def line_chart(
     y_note: str | None = None,
     links: Sequence[str | None] | None = None,
     value_labels: bool = False,
+    note_gap: int = 0,
+    x_note: str | None = None,
 ) -> str:
     """series: [{"name", "values": [float|None], "color": css var, "tips": [...]}].
 
@@ -156,6 +158,7 @@ def line_chart(
     """
     W = width
     n = len(labels)
+    PAD_T = globals()["PAD_T"] + note_gap  # extra room under the y-axis note
     plot_w = W - PAD_L - PAD_R
     plot_h = height - PAD_T - PAD_B
     vals = [v for s in series for v in s["values"] if v is not None]
@@ -232,6 +235,8 @@ def line_chart(
     parts.append(_x_labels(labels, xs, height, label_every))
     if y_note:
         parts.append(f'<text class="axis-note" x="{PAD_L}" y="11">{escape(y_note)}</text>')
+    if x_note:
+        parts.append(f'<text class="axis-note" x="{W - PAD_R}" y="{height - 2}" text-anchor="end">{escape(x_note)}</text>')
     parts.append("</svg>")
     return "".join(parts)
 

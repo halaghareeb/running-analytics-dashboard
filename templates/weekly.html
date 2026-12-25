@@ -67,19 +67,19 @@
     {% if chart_run_pace %}
     <section class="card">
       <h2>Average pace by run</h2>
-      <p class="muted small">One point per run this week. Higher = faster.</p>
+      <p class="muted small title-gap">One point per run this week. Higher = faster.</p>
       {{ chart_run_pace }}
     </section>
     {% endif %}
     <section class="card">
       <h2>Average pace by week</h2>
-      <p class="muted small">Selected week highlighted. Gaps are weeks with no runs.</p>
+      <p class="muted small title-gap">Selected week highlighted. Gaps are weeks with no runs.</p>
       {{ chart_trend_pace }}
     </section>
     {% if chart_splits %}
     <section class="card">
-      <h2>Per-km pace, every run this week</h2>
-      <p class="muted small">Flatter lines mean more even pacing. Higher = faster.</p>
+      <h2>Pacing across this week's runs</h2>
+      <p class="muted small title-gap">Flatter lines mean more even pacing. Higher = faster.</p>
       {{ legend(legend_splits) }}
       {{ chart_splits }}
     </section>

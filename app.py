@@ -144,7 +144,7 @@ def weekly():
             [{"name": "Avg pace", "values": [r["pace"] for r in run_rows], "color": "var(--series-1)",
               "tips": [f"{r['Date']:%a %d %b}: {an.fmt_pace(r['pace'])} /km · {r['Distance (km)']:.1f} km" for r in run_rows]}],
             label="Average pace by run this week", pace_axis=True, fmt=an.fmt_pace, value_labels=True,
-            y_note="min/km · faster ↑", height=145, width=520)
+            y_note="min/km · faster ↑", height=145, width=520, note_gap=14)
 
     # all runs this week overlaid: per-km pace lines
     split_series = []
@@ -156,8 +156,8 @@ def weekly():
             "tips": [f"{r['Date']:%a} · Km {k + 1}: {an.fmt_pace(v)} /km" if v else None for k, v in enumerate(vals)],
         })
     chart_splits = charts.line_chart(
-        [f"Km {i}" for i in range(1, 11)], split_series, label="Per-km pace of each run this week",
-        pace_axis=True, fmt=an.fmt_pace, y_note="min/km · faster ↑", height=145, width=520,
+        [str(i) for i in range(1, 11)], split_series, label="Pacing across this week's runs",
+        pace_axis=True, fmt=an.fmt_pace, y_note="min/km · faster ↑", x_note="Distance (km)", height=200, width=520,
     ) if split_series else None
     legend_splits = [{"name": f"{r['Date']:%a %d %b} · {r['Distance (km)']:.1f} km", "color": f"var(--series-{i + 1})"}
                      for i, (_, r) in enumerate(week_runs.iterrows())]
